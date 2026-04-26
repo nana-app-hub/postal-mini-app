@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>郵便確認ミニ版</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --line: #e2e8f0;
+      --text: #0f172a;
+      --sub: #64748b;
+      --primary: #2563eb;
+      --success: #16a34a;
+      --warn: #d97706;
+      --danger: #dc2626;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif;
+    }
+
+    .wrap {
+      max-width: 760px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 3px 18px rgba(15, 23, 42, 0.06);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.35rem;
+    }
+
+    .sub {
+      margin: 0;
+      color: var(--sub);
+      line-height: 1.6;
+      font-size: 0.92rem;
+    }
+
+    .status {
+      border-radius: 10px;
+      padding: 12px;
+      background: #f1f5f9;
+      border: 1px solid var(--line);
+      margin-top: 14px;
+      line-height: 1.7;
+      font-size: 0.92rem;
+    }
+
+    .state {
+      display: inline-block;
+      font-weight: 700;
+      border-radius: 999px;
+      padding: 2px 10px;
+      margin-left: 6px;
+      font-size: 0.85rem;
+    }
+
+    .s-none { background: #e2e8f0; color: #334155; }
+    .s-mail { background: #dbeafe; color: #1d4ed8; }
+    .s-pay  { background: #dcfce7; color: #166534; }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 12px;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+
+    .btn-mail { background: var(--primary); }
+    .btn-pay { background: var(--success); }
+    .btn-reset { background: var(--danger); grid-column: 1 / -1; }
+
+    .history {
+      margin-top: 8px;
+      list-style: none;
+      padding: 0;
+    }
+
+    .history li {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      background: #fff;
+      font-size: 0.9rem;
+      line-height: 1.6;
+    }
+
+    .note {
+      color: var(--sub);
+      font-size: 0.82rem;
+      line-height: 1.7;
+      margin-top: 8px;
+    }
+
+    @media (max-width: 640px) {
+      .buttons { grid-template-columns: 1fr; }
+      .btn-reset { grid-column: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card">
+      <h1>郵便確認ミニ版（GitHub Pages対応）</h1>
+      <p class="sub">
+        サーバー不要で動く学習用サンプルです。<br>
+        ボタンを押すと状態が変わり、履歴がブラウザ保存されます。
+      </p>
+
+      <div class="status">
+        現在の状態:
+        <span id="currentState" class="state s-none">未確認</span>
+        <br>
+        最終更新: <span id="updatedAt">-</span>
+      </div>
+
+      <div class="buttons">
+        <button id="mailBtn" class="btn-mail">📩 郵便が届いた</button>
+        <button id="payBtn" class="btn-pay">💳 支払い完了</button>
+        <button id="resetBtn" class="btn-reset">状態をリセット</button>
+      </div>
+
+      <p class="note">
+        用語メモ: localStorage は「このブラウザの中だけに情報を保存する機能」です。<br>
+        そのため、同じ端末・同じブラウザなら再読み込み後も状態が残ります。
+      </p>
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 10px;font-size:1.05rem;">操作履歴</h2>
+      <ul id="historyList" class="history"></ul>
+      <p id="emptyText" class="note">まだ履歴はありません。</p>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "postal-mini-state-v1";
+    const HISTORY_KEY = "postal-mini-history-v1";
+
+    const currentStateEl = document.getElementById("currentState");
+    const updatedAtEl = document.getElementById("updatedAt");
+    const historyListEl = document.getElementById("historyList");
+    const emptyTextEl = document.getElementById("emptyText");
+
+    const mailBtn = document.getElementById("mailBtn");
+    const payBtn = document.getElementById("payBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    let state = loadJson(STORAGE_KEY, { type: "none", updatedAt: null });
+    let history = loadJson(HISTORY_KEY, []);
+
+    function loadJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (error) {
+        console.error("データ読み込みエラー:", error);
+        return fallback;
+      }
+    }
+
+    function saveAll() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+    }
+
+    function nowText() {
+      return new Date().toLocaleString("ja-JP", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    }
+
+    function stateLabel(type) {
+      if (type === "mail") return "郵便あり";
+      if (type === "pay") return "支払い完了";
+      return "未確認";
+    }
+
+    function stateClass(type) {
+      if (type === "mail") return "s-mail";
+      if (type === "pay") return "s-pay";
+      return "s-none";
+    }
+
+    function pushHistory(action) {
+      history.unshift({
+        action: action,
+        at: nowText()
+      });
+      if (history.length > 20) history = history.slice(0, 20);
+    }
+
+    function setState(type, actionLabel) {
+      state = {
+        type: type,
+        updatedAt: nowText()
+      };
+      pushHistory(actionLabel);
+      saveAll();
+      render();
+    }
+
+    function resetState() {
+      if (!confirm("状態と履歴をリセットしますか？")) return;
+      state = { type: "none", updatedAt: nowText() };
+      history = [];
+      saveAll();
+      render();
+    }
+
+    function render() {
+      currentStateEl.textContent = stateLabel(state.type);
+      currentStateEl.className = "state " + stateClass(state.type);
+      updatedAtEl.textContent = state.updatedAt || "-";
+
+      historyListEl.innerHTML = "";
+      if (history.length === 0) {
+        emptyTextEl.style.display = "block";
+      } else {
+        emptyTextEl.style.display = "none";
+        history.forEach((item) => {
+          const li = document.createElement("li");
+          li.textContent = item.at + " - " + item.action;
+          historyListEl.appendChild(li);
+        });
+      }
+    }
+
+    mailBtn.addEventListener("click", () => setState("mail", "郵便が届いた"));
+    payBtn.addEventListener("click", () => setState("pay", "支払い完了にした"));
+    resetBtn.addEventListener("click", resetState);
+
+    render();
+  </script>
+</body>
+</html>
